@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Temple Run 3D Ultra — IT26M</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;600;700;800&display=swap');
+
+    :root {
+      --gold: #f59e0b;
+      --gold-bright: #fde68a;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --bg-dark: #070a0f;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+
+    .font-temple {
+      font-family: 'Cinzel', Georgia, serif;
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Subtle cinematic vignette & bloom overlay */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background:
+        radial-gradient(circle at 50% 45%, transparent 48%, rgba(3, 6, 12, 0.72) 100%),
+        linear-gradient(to bottom, rgba(4, 7, 14, 0.45), transparent 22%, transparent 78%, rgba(4, 7, 14, 0.65));
+    }
+
+    /* Intro Splash Screen */
+    #intro-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #1d2638 0%, #0a0e17 65%, #04060a 100%);
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.9s;
+    }
+
+    #intro-screen.fade-out {
+      opacity: 0;
+      transform: scale(1.06);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    @keyframes sigilSpin {
+      0% { transform: rotate(0deg) scale(0.92); opacity: 0.4; }
+      50% { transform: rotate(180deg) scale(1.04); opacity: 0.95; }
+      100% { transform: rotate(360deg) scale(0.92); opacity: 0.4; }
+    }
+
+    @keyframes revealUp {
+      0% { opacity: 0; transform: translateY(24px); filter: blur(6px); }
+      100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+    }
+
+    @keyframes shimmerGold {
+      0% { background-position: -200% center; }
+      100% { background-position: 200% center; }
+    }
+
+    .sigil-ring {
+      animation: sigilSpin 9s linear infinite;
+    }
+
+    .reveal-1 { animation: revealUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both; }
+    .reveal-2 { animation: revealUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.45s both; }
+    .reveal-3 { animation: revealUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.75s both; }
+    .reveal-4 { animation: revealUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.05s both; }
+
+    .gold-text {
+      background: linear-gradient(90deg, #b45309, #fde68a, #f59e0b, #fef3c7, #b45309);
+      background-size: 200% auto;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: shimmerGold 3.4s linear infinite;
+    }
+
+    .glass-panel {
+      background: rgba(11, 16, 28, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(245, 158, 11, 0.25);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #92400e 100%);
+      box-shadow: 0 8px 28px rgba(245, 158, 11, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.08); }
+    .btn-gold:active { transform: scale(0.96); }
+
+    .toast-msg {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+  <div class="vignette"></div>
+
+  <!-- Intro Splash Screen (Auto-hides after ~3.6s) -->
+  <div id="intro-screen" role="dialog" aria-label="Thông tin người phát triển">
+    <div class="relative flex flex-col items-center text-center px-6 max-w-xl w-full">
+      <!-- Animated SVG Temple Sigil -->
+      <div class="relative w-32 h-32 sm:w-40 sm:h-40 flex items-center justify-center mb-6">
+        <svg class="sigil-ring absolute inset-0 w-full h-full" viewBox="0 0 160 160" fill="none">
+          <circle cx="80" cy="80" r="72" stroke="url(#goldGrad)" stroke-width="1.5" stroke-dasharray="10 7" />
+          <polygon points="80,10 144,47 144,113 80,150 16,113 16,47" stroke="rgba(251,191,36,0.45)" stroke-width="1.2" />
+          <defs>
+            <linearGradient id="goldGrad" x1="0" y1="0" x2="160" y2="160">
+              <stop offset="0%" stop-color="#fde68a" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#78350f" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="w-20 h-20 rounded-2xl bg-amber-500/10 border border-amber-400/40 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <svg class="w-11 h-11 text-amber-300" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2L2 8h2v11h16V8h2L12 2zm0 2.8L18.2 8.5H5.8L12 4.8zM6 10h3v7H6v-7zm4.5 0h3v7h-3v-7zm4.5 0h3v7h-3v-7z" />
+          </svg>
+        </div>
+      </div>
+
+      <p class="reveal-1 text-xs sm:text-sm uppercase tracking-[0.32em] text-amber-300/80 mb-2">
+        Temple Run 3D Ultra Edition
+      </p>
+      <h1 class="reveal-2 font-temple text-3xl sm:text-5xl font-extrabold gold-text mb-6">
+        Nguyễn Lê Khang
+      </h1>
+
+      <div class="reveal-3 glass-panel rounded-2xl px-6 py-4 w-full grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm sm:text-base">
+        <div class="flex flex-col items-center sm:items-start">
+          <span class="text-xs uppercase tracking-wider text-slate-400">Lớp</span>
+          <span class="font-bold text-amber-200 text-lg">IT26M</span>
+        </div>
+        <div class="flex flex-col items-center sm:items-end">
+          <span class="text-xs uppercase tracking-wider text-slate-400">Giáo Viên Hướng Dẫn</span>
+          <span class="font-bold text-emerald-300 text-lg">Hoàng Quốc Tuấn</span>
+        </div>
+      </div>
+
+      <button id="skip-intro-btn" class="reveal-4 mt-6 text-xs text-slate-400 hover:text-amber-300 transition underline underline-offset-4">
+        Bỏ qua giới thiệu →
+      </button>
+    </div>
+  </div>
+
+  <!-- Top HUD -->
+  <header id="hud" class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-start justify-between pointer-events-none">
+    <div class="flex flex-wrap gap-2 sm:gap-3">
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-2.5">
+        <span class="text-amber-400 text-xs font-bold uppercase tracking-wider">Điểm</span>
+        <span id="hud-score" class="font-mono font-extrabold text-lg sm:text-xl text-white">0</span>
+      </div>
+      <div class="glass-panel rounded-xl px-3.5 py-2 flex items-center gap-2">
+        <span class="inline-block w-3.5 h-3.5 rounded-full bg-amber-400 shadow-sm shadow-amber-300"></span>
+        <span id="hud-coins" class="font-mono font-extrabold text-lg sm:text-xl text-amber-300">0</span>
+      </div>
+      <div class="hidden sm:flex glass-panel rounded-xl px-3.5 py-2 items-center gap-2">
+        <span class="text-emerald-400 text-xs font-bold uppercase">Kỷ lục</span>
+        <span id="hud-best" class="font-mono font-bold text-base text-emerald-200">0</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-audio" title="Âm thanh" class="glass-panel rounded-xl p-2.5 sm:px-3.5 sm:py-2 text-sm font-semibold hover:border-amber-400/60 transition">
+        🔊 <span class="hidden sm:inline" id="audio-label">Bật</span>
+      </button>
+      <button id="btn-pause" title="Tạm dừng" class="glass-panel rounded-xl p-2.5 sm:px-3.5 sm:py-2 text-sm font-semibold hover:border-amber-400/60 transition hidden">
+        ⏸
+      </button>
+    </div>
+  </header>
+
+  <!-- Junction Turn Prompt -->
+  <div id="turn-prompt" class="fixed top-24 left-1/2 -translate-x-1/2 z-20 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div class="glass-panel rounded-full px-5 py-2 text-amber-300 font-bold text-sm sm:text-base tracking-wide border-amber-400/60 animate-pulse">
+      ⬅️ Rẽ Trái (A / Q) • Rẽ Phải (D / E) ➡️
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast-msg fixed bottom-28 left-1/2 -translate-x-1/2 z-40 pointer-events-none opacity-0 translate-y-2">
+    <div class="glass-panel rounded-full px-4 py-2 text-xs sm:text-sm text-amber-200 font-medium"></div>
+  </div>
+
+  <!-- Main Menu Overlay -->
+  <div id="menu-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-[2px]">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center space-y-5">
+      <div>
+        <p class="text-xs uppercase tracking-[0.28em] text-amber-400 font-semibold">Đồ Họa Ultra • PWA Ready</p>
+        <h2 class="font-temple text-3xl sm:text-4xl font-extrabold gold-text mt-1">TEMPLE RUN 3D</h2>
+        <p class="text-xs text-slate-400 mt-1">Tác giả: Nguyễn Lê Khang • IT26M • GV: Hoàng Quốc Tuấn</p>
+      </div>
+
+      <!-- Skins & Upgrades -->
+      <div class="bg-slate-900/65 rounded-2xl p-4 border border-slate-700/60 text-left space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-xs uppercase tracking-wider text-slate-300 font-bold">Trang phục & Nâng cấp</span>
+          <span class="text-xs text-amber-300 font-mono">Ví: <span id="menu-total-coins">0</span> xu</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2" id="skin-list"></div>
+        <div class="flex items-center justify-between pt-2 border-t border-slate-800">
+          <div class="text-xs text-slate-300">
+            <span class="font-semibold text-emerald-300">Nam châm vàng</span> (Lv.<span id="magnet-lv">1</span>)
+          </div>
+          <button id="btn-upgrade-magnet" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600/80 hover:bg-emerald-500 text-white transition">
+            Nâng cấp (<span id="magnet-cost">150</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Controls Hint -->
+      <div class="grid grid-cols-2 gap-2 text-xs text-slate-300 bg-slate-900/50 rounded-xl p-3 border border-slate-800">
+        <div><strong class="text-amber-300">PC:</strong> A/D làn • W/Space nhảy • S/Shift trượt</div>
+        <div><strong class="text-amber-300">Mobile:</strong> Vuốt 4 hướng hoặc nút ảo</div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3">
+        <button id="btn-start" class="btn-gold flex-1 py-3.5 px-6 rounded-2xl font-extrabold text-slate-950 text-base tracking-wide uppercase">
+          Bắt Đầu Chạy
+        </button>
+        <button id="btn-install" class="hidden py-3.5 px-4 rounded-2xl font-bold text-sm glass-panel text-amber-300 hover:border-amber-400">
+          Cài App
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pause-overlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
+      <h2 class="font-temple text-2xl font-bold text-amber-300">Tạm Dừng</h2>
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-resume" class="btn-gold py-3 rounded-xl font-extrabold text-slate-950">Tiếp Tục</button>
+        <button id="btn-restart-pause" class="glass-panel py-3 rounded-xl font-semibold text-slate-200 hover:border-amber-400/50">Chạy Lại</button>
+        <button id="btn-home-pause" class="glass-panel py-3 rounded-xl font-semibold text-slate-400 hover:text-white">Menu Chính</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameover-overlay" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl p-6 sm:p-7 max-w-md w-full text-center space-y-5">
+      <div>
+        <p class="text-xs uppercase tracking-widest text-rose-400 font-bold">Bị Quái Khỉ Bắt Kịp</p>
+        <h2 class="font-temple text-3xl font-extrabold text-white mt-1">Kết Thúc</h2>
+      </div>
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+          <div class="text-[11px] text-slate-400 uppercase">Điểm</div>
+          <div id="go-score" class="font-mono font-extrabold text-xl text-white">0</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+          <div class="text-[11px] text-slate-400 uppercase">Xu</div>
+          <div id="go-coins" class="font-mono font-extrabold text-xl text-amber-300">0</div>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3 border border-slate-700/60">
+          <div class="text-[11px] text-slate-400 uppercase">Kỷ lục</div>
+          <div id="go-best" class="font-mono font-extrabold text-xl text-emerald-300">0</div>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <button id="btn-retry" class="btn-gold flex-1 py-3.5 rounded-2xl font-extrabold text-slate-950 uppercase">Chạy Lại</button>
+        <button id="btn-menu" class="glass-panel px-5 py-3.5 rounded-2xl font-semibold text-slate-200 hover:border-amber-400/50">Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Optional On-Screen Touch Controls (Mobile / Tablet) -->
+  <div id="touch-controls" class="fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none sm:hidden">
+    <div class="flex gap-2 pointer-events-auto">
+      <button data-action="left" class="glass-panel w-14 h-14 rounded-2xl flex items-center justify-center text-xl active:scale-90">⬅️</button>
+      <button data-action="right" class="glass-panel w-14 h-14 rounded-2xl flex items-center justify-center text-xl active:scale-90">➡️</button>
+    </div>
+    <div class="flex gap-2 pointer-events-auto">
+      <button data-action="slide" class="glass-panel w-14 h-14 rounded-2xl flex items-center justify-center text-xl active:scale-90">⬇️</button>
+      <button data-action="jump" class="btn-gold w-14 h-14 rounded-2xl flex items-center justify-center text-xl text-slate-950 font-bold active:scale-90">⬆️</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================
+      // 1. PWA SETUP (Manifest Blob + Service Worker Fallback)
+      // =========================================================
+      function initPWA() {
+        try {
+          const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="40" fill="#0b0f17"/><polygon points="96,24 166,64 166,128 96,168 26,128 26,64" fill="none" stroke="#f59e0b" stroke-width="10"/><circle cx="96" cy="96" r="30" fill="#fbbf24"/></svg>`;
+          const iconUrl = 'data:image/svg+xml;base64,' + btoa(iconSvg);
+          const manifest = {
+            name: 'Temple Run 3D Ultra — IT26M',
+            short_name: 'TempleRun3D',
+            start_url: './',
+            display: 'standalone',
+            background_color: '#070a0f',
+            theme_color: '#0b0f17',
+            icons: [{ src: iconUrl, sizes: '192x192', type: 'image/svg+xml' }]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+          const manifestUrl = URL.createObjectURL(blob);
+          const link = document.createElement('link');
+          link.rel = 'manifest';
+          link.href = manifestUrl;
+          document.head.appendChild(link);
+
+          if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+            const swCode = `
+              const CACHE = 'temple-run-ultra-v1';
+              self.addEventListener('install', e => {
+                e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./'])));
+                self.skipWaiting();
+              });
+              self.addEventListener('fetch', e => {
+                e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).catch(() => r)));
+              });
+            `;
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(() => {});
+          }
+        } catch (_) {
+          // Graceful fallback in sandboxed iframes
+        }
+      }
+
+      // =========================================================
+      // 2. LOCALSTORAGE PERSISTENCE
+      // =========================================================
+      const STORAGE_KEY = 'temple_run_3d_ultra_save_v1';
+      const SKINS = [
+        { id: 'explorer', name: 'Thám Hiểm', color: 0xf59e0b, accent: 0x92400e, price: 0 },
+        { id: 'jade', name: 'Ngọc Bích', color: 0x10b981, accent: 0x065f46, price: 200 },
+        { id: 'crimson', name: 'Hỏa Thần', color: 0xef4444, accent: 0x7f1d1d, price: 450 }
+      ];
+
+      const defaultSave = {
+        bestScore: 0,
+        totalCoins: 0,
+        selectedSkin: 'explorer',
+        unlockedSkins: ['explorer'],
+        magnetLevel: 1,
+        audioEnabled: true
+      };
+
+      function loadSave() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { ...defaultSave };
+          const parsed = JSON.parse(raw);
+          return { ...defaultSave, ...parsed };
+        } catch (_) {
+          return { ...defaultSave };
+        }
+      }
+
+      let saveData = loadSave();
+      function persistSave() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+        } catch (_) {}
+      }
+
+      // =========================================================
+      // 3. PROCEDURAL WEB AUDIO (No external MP3 dependencies)
+      // =========================================================
+      const AudioEngine = (() => {
+        let ctx = null;
+        function ensure() {
+          if (!saveData.audioEnabled) return null;
+          if (!ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) ctx = new AC();
+          }
+          if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+          return ctx;
+        }
+        function tone(freq, dur, type = 'sine', gainVal = 0.08, slideTo = null) {
+          const c = ensure();
+          if (!c) return;
+          const now = c.currentTime;
+          const osc = c.createOscillator();
+          const gain = c.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(c.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        }
+        return {
+          coin() { tone(980, 0.11, 'triangle', 0.09, 1480); },
+          jump() { tone(210, 0.18, 'sine', 0.09, 520); },
+          slide() { tone(260, 0.16, 'sawtooth', 0.05, 110); },
+          turn() { tone(420, 0.09, 'triangle', 0.07, 620); },
+          hit() { tone(140, 0.35, 'sawtooth', 0.14, 48); }
+        };
+      })();
+
+      // =========================================================
+      // 4. UI & TOAST HELPERS
+      // =========================================================
+      const $ = (id) => document.getElementById(id);
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('toast');
+        el.firstElementChild.textContent = msg;
+        el.classList.remove('opacity-0', 'translate-y-2');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-y-2');
+        }, 2200);
+      }
+
+      function renderShopUI() {
+        $('menu-total-coins').textContent = saveData.totalCoins;
+        $('hud-best').textContent = saveData.bestScore;
+        $('magnet-lv').textContent = saveData.magnetLevel;
+        const magnetCost = saveData.magnetLevel * 150;
+        $('magnet-cost').textContent = magnetCost;
+
+        const list = $('skin-list');
+        list.innerHTML = '';
+        SKINS.forEach((skin) => {
+          const unlocked = saveData.unlockedSkins.includes(skin.id);
+          const active = saveData.selectedSkin === skin.id;
+          const btn = document.createElement('button');
+          btn.className = `rounded-xl p-2.5 text-center border transition flex flex-col items-center gap-1 ${
+            active
+              ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+              : unlocked
+              ? 'border-slate-700 bg-slate-800/60 text-slate-200 hover:border-slate-500'
+              : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-amber-500/40'
+          }`;
+          const swatch = `<span class="w-5 h-5 rounded-full border border-white/30" style="background:#${skin.color.toString(16).padStart(6, '0')}"></span>`;
+          btn.innerHTML = `${swatch}<span class="text-xs font-bold">${skin.name}</span><span class="text-[10px]">${
+            active ? 'Đang dùng' : unlocked ? 'Chọn' : `${skin.price} xu`
+          }</span>`;
+          btn.addEventListener('click', () => {
+            if (unlocked) {
+              saveData.selectedSkin = skin.id;
+              persistSave();
+              applyRunnerSkin();
+              renderShopUI();
+              showToast(`Đã chọn trang phục ${skin.name}`);
+            } else if (saveData.totalCoins >= skin.price) {
+              saveData.totalCoins -= skin.price;
+              saveData.unlockedSkins.push(skin.id);
+              saveData.selectedSkin = skin.id;
+              persistSave();
+              applyRunnerSkin();
+              renderShopUI();
+              showToast(`Mở khóa thành công ${skin.name}!`);
+            } else {
+              showToast('Không đủ xu để mở khóa!');
+            }
+          });
+          list.appendChild(btn);
+        });
+      }
+
+      // =========================================================
+      // 5. THREE.JS ULTRA GRAPHICS ENGINE
+      // =========================================================
+      const canvas = $('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x09111e);
+      scene.fog = new THREE.FogExp2(0x0b1624, 0.022);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 220);
+      camera.position.set(0, 5.2, 8.2);
+
+      // Procedural Canvas Textures (PBR-like stone & moss)
+      function makeStoneTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#2d3748';
+        g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 1800; i++) {
+          const x = Math.random() * 256;
+          const y = Math.random() * 256;
+          const v = 35 + Math.floor(Math.random() * 45);
+          g.fillStyle = `rgb(${v},${v + 6},${v + 12})`;
+          g.fillRect(x, y, 3, 3);
+        }
+        g.strokeStyle = 'rgba(15,23,42,0.75)';
+        g.lineWidth = 3;
+        for (let y = 0; y < 256; y += 64) {
+          g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+          const off = (y / 64) % 2 === 0 ? 0 : 64;
+          for (let x = off; x < 256; x += 128) {
+            g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 64); g.stroke();
+          }
+        }
+        // Subtle moss patches
+        for (let i = 0; i < 24; i++) {
+          const x = Math.random() * 256;
+          const y = Math.random() * 256;
+          const r = 6 + Math.random() * 16;
+          const grad = g.createRadialGradient(x, y, 1, x, y, r);
+          grad.addColorStop(0, 'rgba(16,185,129,0.34)');
+          grad.addColorStop(1, 'rgba(16,185,129,0)');
+          g.fillStyle = grad;
+          g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 3);
+        return tex;
+      }
+
+      const stoneTex = makeStoneTexture();
+      const pathMat = new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        roughness: 0.78,
+        metalness: 0.12
+      });
+      const pillarMat = new THREE.MeshStandardMaterial({
+        map: stoneTex,
+        color: 0x475569,
+        roughness: 0.85
+      });
+      const goldTrimMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+        metalness: 0.85
+      });
+
+      // Dynamic Lighting
+      const hemiLight = new THREE.HemisphereLight(0x7dd3fc, 0x0f172a, 0.85);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xfff1d0, 1.85);
+      dirLight.position.set(16, 28, 12);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 2;
+      dirLight.shadow.camera.far = 90;
+      const d = 26;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+      scene.add(dirLight.target);
+
+      const rimLight = new THREE.PointLight(0xf59e0b, 2.2, 24);
+      scene.add(rimLight);
+
+      // Build Runner Character (Animated articulated rig)
+      const runnerGroup = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.2 });
+      const accentMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.05, 0.42), bodyMat);
+      torso.position.y = 1.35;
+      torso.castShadow = true;
+      runnerGroup.add(torso);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.56), skinMat);
+      head.position.y = 2.18;
+      head.castShadow = true;
+      runnerGroup.add(head);
+
+      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.55, 0.24, 8), accentMat);
+      hat.position.y = 2.48;
+      runnerGroup.add(hat);
+
+      const legGeo = new THREE.BoxGeometry(0.28, 0.85, 0.3);
+      const leftLeg = new THREE.Mesh(legGeo, accentMat);
+      leftLeg.position.set(-0.2, 0.45, 0);
+      leftLeg.castShadow = true;
+      runnerGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(legGeo, accentMat);
+      rightLeg.position.set(0.2, 0.45, 0);
+      rightLeg.castShadow = true;
+      runnerGroup.add(rightLeg);
+
+      const armGeo = new THREE.BoxGeometry(0.22, 0.72, 0.24);
+      const leftArm = new THREE.Mesh(armGeo, skinMat);
+      leftArm.position.set(-0.52, 1.45, 0);
+      runnerGroup.add(leftArm);
+
+      const rightArm = new THREE.Mesh(armGeo, skinMat);
+      rightArm.position.set(0.52, 1.45, 0);
+      runnerGroup.add(rightArm);
+
+      scene.add(runnerGroup);
+
+      // Demon Monkey Chaser behind player
+      const monkeyGroup = new THREE.Group();
+      const monkeyMat = new THREE.MeshStandardMaterial({ color: 0x3f1d2b, roughness: 0.75 });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+      const mBody = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.25, 0.75), monkeyMat);
+      mBody.position.y = 1.3;
+      mBody.castShadow = true;
+      monkeyGroup.add(mBody);
+      const mHead = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.75, 0.75), monkeyMat);
+      mHead.position.y = 2.25;
+      monkeyGroup.add(mHead);
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.1), eyeMat);
+      eyeL.position.set(-0.2, 2.3, 0.38);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.2;
+      monkeyGroup.add(eyeL, eyeR);
+      monkeyGroup.position.set(0, 0, 5.2);
+      scene.add(monkeyGroup);
+
+      function applyRunnerSkin() {
+        const skin = SKINS.find((s) => s.id === saveData.selectedSkin) || SKINS[0];
+        bodyMat.color.setHex(skin.color);
+        accentMat.color.setHex(skin.accent);
+      }
+      applyRunnerSkin();
+
+      // Ambient Dust Particles
+      const dustCount = 240;
+      const dustPositions = new Float32Array(dustCount * 3);
+      for (let i = 0; i < dustCount; i++) {
+        dustPositions[i * 3] = (Math.random() - 0.5) * 34;
+        dustPositions[i * 3 + 1] = Math.random() * 14;
+        dustPositions[i * 3 + 2] = (Math.random() - 0.5) * 90;
+      }
+      const dustGeo = new THREE.BufferGeometry();
+      dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+      const dustMat = new THREE.PointsMaterial({
+        color: 0xfde68a,
+        size: 0.16,
+        transparent: true,
+        opacity: 0.55
+      });
+      const dustPoints = new THREE.Points(dustGeo, dustMat);
+      scene.add(dustPoints);
+
+      // =========================================================
+      // 6. TRACK, OBSTACLES & COINS GENERATOR
+      // =========================================================
+      const LANE_WIDTH = 2.5;
+      const SEGMENT_LENGTH = 10;
+      const segments = [];
+      const coins = [];
+      const obstacles = [];
+
+      const coinGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.14, 16);
+      coinGeo.rotateX(Math.PI / 2);
+      const coinMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.65,
+        metalness: 0.9,
+        roughness: 0.2
+      });
+
+      const fireMat = new THREE.MeshBasicMaterial({ color: 0xff5722 });
+      const barrierMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.7 });
+
+      function createSegment(zPos, isJunction = false) {
+        const g = new THREE.Group();
+        g.position.z = zPos;
+
+        const width = isJunction ? LANE_WIDTH * 5.2 : LANE_WIDTH * 3.3;
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, SEGMENT_LENGTH), pathMat);
+        deck.position.y = -0.45;
+        deck.receiveShadow = true;
+        g.add(deck);
+
+        // Glowing gold edge trim
+        const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, SEGMENT_LENGTH), goldTrimMat);
+        trimL.position.set(-width / 2 + 0.1, 0.04, 0);
+        const trimR = trimL.clone();
+        trimR.position.x = width / 2 - 0.1;
+        g.add(trimL, trimR);
+
+        // Temple pillars on sides
+        if (!isJunction && Math.random() > 0.35) {
+          [-1, 1].forEach((side) => {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.2, 1.1), pillarMat);
+            p.position.set(side * (width / 2 + 0.7), 2.1, 0);
+            p.castShadow = true;
+            g.add(p);
+          });
+        }
+
+        // Junction arch indicator
+        if (isJunction) {
+          const arch = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.28, 8, 24, Math.PI), goldTrimMat);
+          arch.position.set(0, 0, -2);
+          g.add(arch);
+        }
+
+        scene.add(g);
+        return { group: g, z: zPos, isJunction, turned: false };
+      }
+
+      function spawnCoinsForSegment(zPos, isJunction) {
+        if (isJunction) return;
+        const lane = Math.floor(Math.random() * 3) - 1;
+        const count = 4;
+        for (let i = 0; i < count; i++) {
+          const m = new THREE.Mesh(coinGeo, coinMat);
+          m.position.set(lane * LANE_WIDTH, 1.05, zPos - i * 1.9);
+          scene.add(m);
+          coins.push({ mesh: m, collected: false });
+        }
+      }
+
+      function spawnObstacleForSegment(zPos, isJunction) {
+        if (isJunction || zPos > -25) return;
+        const roll = Math.random();
+        if (roll < 0.28) return;
+        const lane = Math.floor(Math.random() * 3) - 1;
+        const type = roll < 0.62 ? 'barrier' : roll < 0.86 ? 'high' : 'fire';
+
+        const group = new THREE.Group();
+        group.position.set(lane * LANE_WIDTH, 0, zPos);
+
+        if (type === 'barrier') {
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.25, 0.9), barrierMat);
+          mesh.position.y = 0.62;
+          mesh.castShadow = true;
+          group.add(mesh);
+          obstacles.push({ group, type: 'jump', lane, z: zPos });
+        } else if (type === 'high') {
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.1, 0.85), barrierMat);
+          beam.position.y = 2.05;
+          beam.castShadow = true;
+          group.add(beam);
+          obstacles.push({ group, type: 'slide', lane, z: zPos });
+        } else {
+          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.2, 8), fireMat);
+          flame.position.y = 1.1;
+          group.add(flame);
+          obstacles.push({ group, type: 'jump', lane, z: zPos });
+        }
+        scene.add(group);
+      }
+
+      function resetWorld() {
+        segments.forEach((s) => scene.remove(s.group));
+        segments.length = 0;
+        coins.forEach((c) => scene.remove(c.mesh));
+        coins.length = 0;
+        obstacles.forEach((o) => scene.remove(o.group));
+        obstacles.length = 0;
+
+        for (let i = 2; i >= -18; i--) {
+          const z = i * SEGMENT_LENGTH;
+          const isJunction = i < -6 && Math.abs(i) % 14 === 0;
+          const seg = createSegment(z, isJunction);
+          segments.push(seg);
+          if (i < -1) {
+            spawnCoinsForSegment(z, isJunction);
+            spawnObstacleForSegment(z, isJunction);
+          }
+        }
+      }
+
+      // =========================================================
+      // 7. GAME STATE & PHYSICS
+      // =========================================================
+      const STATE = { MENU: 0, PLAYING: 1, PAUSED: 2, GAMEOVER: 3 };
+      let state = STATE.MENU;
+
+      let lane = 0; // -1, 0, 1
+      let targetX = 0;
+      let yPos = 0;
+      let vy = 0;
+      let isJumping = false;
+      let isSliding = false;
+      let slideTimer = 0;
+
+      let speed = 16.5;
+      let distanceScore = 0;
+      let runCoins = 0;
+      let animPhase = 0;
+      let cameraYaw = 0;
+      let targetYaw = 0;
+      let junctionActive = false;
+
+      // Mouse drag camera look
+      let dragging = false;
+      let lastPointerX = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state !== STATE.PLAYING) return;
+        dragging = true;
+        lastPointerX = e.clientX;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastPointerX;
+        lastPointerX = e.clientX;
+        targetYaw = Math.max(-0.45, Math.min(0.45, targetYaw - dx * 0.004));
+      });
+      window.addEventListener('pointerup', () => {
+        dragging = false;
+        targetYaw *= 0.4;
+      });
+
+      function moveLane(dir) {
+        if (state !== STATE.PLAYING) return;
+        const next = Math.max(-1, Math.min(1, lane + dir));
+        if (next !== lane) {
+          lane = next;
+          targetX = lane * LANE_WIDTH;
+          AudioEngine.turn();
+        }
+      }
+
+      function jump() {
+        if (state !== STATE.PLAYING || isJumping) return;
+        isJumping = true;
+        isSliding = false;
+        vy = 12.2;
+        AudioEngine.jump();
+      }
+
+      function slide() {
+        if (state !== STATE.PLAYING) return;
+        if (isJumping) vy = Math.min(vy, -10);
+        isSliding = true;
+        slideTimer = 0.65;
+        AudioEngine.slide();
+      }
+
+      function turnJunction(dir) {
+        if (!junctionActive || state !== STATE.PLAYING) return;
+        junctionActive = false;
+        $('turn-prompt').classList.add('opacity-0');
+        targetYaw += dir * 0.25;
+        speed = Math.min(34, speed + 0.9);
+        distanceScore += 50;
+        AudioEngine.turn();
+        showToast(dir < 0 ? 'Rẽ trái thành công! +50' : 'Rẽ phải thành công! +50');
+      }
+
+      function startGame() {
+        resetWorld();
+        lane = 0;
+        targetX = 0;
+        yPos = 0;
+        vy = 0;
+        isJumping = false;
+        isSliding = false;
+        speed = 16.5;
+        distanceScore = 0;
+        runCoins = 0;
+        targetYaw = 0;
+        cameraYaw = 0;
+        junctionActive = false;
+        runnerGroup.position.set(0, 0, 0);
+        monkeyGroup.position.set(0, 0, 5.2);
+
+        $('menu-overlay').classList.add('hidden');
+        $('gameover-overlay').classList.add('hidden');
+        $('pause-overlay').classList.add('hidden');
+        $('btn-pause').classList.remove('hidden');
+        state = STATE.PLAYING;
+      }
+
+      function gameOver() {
+        if (state === STATE.GAMEOVER) return;
+        state = STATE.GAMEOVER;
+        AudioEngine.hit();
+        junctionActive = false;
+        $('turn-prompt').classList.add('opacity-0');
+        $('btn-pause').classList.add('hidden');
+
+        const totalScore = Math.floor(distanceScore) + runCoins * 10;
+        saveData.totalCoins += runCoins;
+        if (totalScore > saveData.bestScore) saveData.bestScore = totalScore;
+        persistSave();
+        renderShopUI();
+
+        $('go-score').textContent = totalScore;
+        $('go-coins').textContent = runCoins;
+        $('go-best').textContent = saveData.bestScore;
+        $('gameover-overlay').classList.remove('hidden');
+        $('gameover-overlay').classList.add('flex');
+      }
+
+      // =========================================================
+      // 8. INPUT HANDLERS (Keyboard + Swipe + Touch Buttons)
+      // =========================================================
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'arrowleft' || k === 'a') {
+          if (junctionActive) turnJunction(-1);
+          else moveLane(-1);
+        } else if (k === 'arrowright' || k === 'd') {
+          if (junctionActive) turnJunction(1);
+          else moveLane(1);
+        } else if (k === 'q') {
+          turnJunction(-1);
+        } else if (k === 'e') {
+          turnJunction(1);
+        } else if (k === 'arrowup' || k === 'w' || e.code === 'Space') {
+          e.preventDefault();
+          jump();
+        } else if (k === 'arrowdown' || k === 's' || k === 'shift') {
+          slide();
+        } else if (k === 'escape' || k === 'p') {
+          if (state === STATE.PLAYING) togglePause(true);
+          else if (state === STATE.PAUSED) togglePause(false);
+        }
+      });
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+      window.addEventListener('touchstart', (e) => {
+        if (!e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      window.addEventListener('touchend', (e) => {
+        if (!e.changedTouches.length || state !== STATE.PLAYING) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (Math.max(absX, absY) < 26) return;
+        if (absX > absY) {
+          if (junctionActive) turnJunction(dx < 0 ? -1 : 1);
+          else moveLane(dx < 0 ? -1 : 1);
+        } else {
+          if (dy < 0) jump();
+          else slide();
+        }
+      }, { passive: true });
+
+      document.querySelectorAll('#touch-controls button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.action;
+          if (act === 'left') junctionActive ? turnJunction(-1) : moveLane(-1);
+          if (act === 'right') junctionActive ? turnJunction(1) : moveLane(1);
+          if (act === 'jump') jump();
+          if (act === 'slide') slide();
+        });
+      });
+
+      // UI Buttons
+      function togglePause(pause) {
+        if (pause && state === STATE.PLAYING) {
+          state = STATE.PAUSED;
+          $('pause-overlay').classList.remove('hidden');
+          $('pause-overlay').classList.add('flex');
+        } else if (!pause && state === STATE.PAUSED) {
+          state = STATE.PLAYING;
+          $('pause-overlay').classList.add('hidden');
+          $('pause-overlay').classList.remove('flex');
+        }
+      }
+
+      $('btn-start').addEventListener('click', startGame);
+      $('btn-retry').addEventListener('click', startGame);
+      $('btn-restart-pause').addEventListener('click', startGame);
+      $('btn-pause').addEventListener('click', () => togglePause(true));
+      $('btn-resume').addEventListener('click', () => togglePause(false));
+      $('btn-menu').addEventListener('click', () => {
+        state = STATE.MENU;
+        $('gameover-overlay').classList.add('hidden');
+        $('menu-overlay').classList.remove('hidden');
+      });
+      $('btn-home-pause').addEventListener('click', () => {
+        state = STATE.MENU;
+        $('pause-overlay').classList.add('hidden');
+        $('menu-overlay').classList.remove('hidden');
+        $('btn-pause').classList.add('hidden');
+      });
+
+      $('btn-audio').addEventListener('click', () => {
+        saveData.audioEnabled = !saveData.audioEnabled;
+        persistSave();
+        $('audio-label').textContent = saveData.audioEnabled ? 'Bật' : 'Tắt';
+        showToast(saveData.audioEnabled ? 'Đã bật âm thanh' : 'Đã tắt âm thanh');
+      });
+
+      $('btn-upgrade-magnet').addEventListener('click', () => {
+        const cost = saveData.magnetLevel * 150;
+        if (saveData.totalCoins >= cost) {
+          saveData.totalCoins -= cost;
+          saveData.magnetLevel += 1;
+          persistSave();
+          renderShopUI();
+          showToast(`Nam châm nâng cấp lên Lv.${saveData.magnetLevel}!`);
+        } else {
+          showToast('Không đủ xu để nâng cấp!');
+        }
+      });
+
+      // PWA Install Prompt
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        $('btn-install').classList.remove('hidden');
+      });
+      $('btn-install').addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        $('btn-install').classList.add('hidden');
+      });
+
+      // Intro Splash Dismissal (~3.6s)
+      function hideIntro() {
+        $('intro-screen').classList.add('fade-out');
+      }
+      $('skip-intro-btn').addEventListener('click', hideIntro);
+      setTimeout(hideIntro, 3600);
+
+      // Resize Handling
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================
+      // 9. MAIN ANIMATION LOOP
+      // =========================================================
+      let lastTime = 0;
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+        lastTime = now;
+
+        // Rotate coins in all states
+        for (let i = coins.length - 1; i >= 0; i--) {
+          const c = coins[i];
+          if (c.collected) continue;
+          c.mesh.rotation.y += dt * 3.8;
+        }
+
+        // Drift dust
+        dustPoints.rotation.y += dt * 0.03;
+
+        if (state === STATE.PLAYING) {
+          speed = Math.min(34, speed + dt * 0.24);
+          const dz = speed * dt;
+          distanceScore += dz * 1.4;
+
+          // Runner lateral & vertical physics
+          runnerGroup.position.x += (targetX - runnerGroup.position.x) * Math.min(1, dt * 15);
+          if (isJumping) {
+            yPos += vy * dt;
+            vy -= 30 * dt;
+            if (yPos <= 0) {
+              yPos = 0;
+              vy = 0;
+              isJumping = false;
+            }
+          }
+          if (isSliding) {
+            slideTimer -= dt;
+            if (slideTimer <= 0) isSliding = false;
+          }
+
+          runnerGroup.position.y = yPos;
+          const targetScaleY = isSliding ? 0.52 : 1;
+          runnerGroup.scale.y += (targetScaleY - runnerGroup.scale.y) * Math.min(1, dt * 16);
+
+          // Limb running animation
+          animPhase += dt * speed * 0.85;
+          leftLeg.rotation.x = Math.sin(animPhase) * 0.85;
+          rightLeg.rotation.x = -Math.sin(animPhase) * 0.85;
+          leftArm.rotation.x = -Math.sin(animPhase) * 0.75;
+          rightArm.rotation.x = Math.sin(animPhase) * 0.75;
+
+          // Move world segments toward player
+          let nearJunction = false;
+          for (let i = segments.length - 1; i >= 0; i--) {
+            const s = segments[i];
+            s.z += dz;
+            s.group.position.z = s.z;
+            if (s.isJunction && s.z > -10 && s.z < 5 && !s.turned) {
+              nearJunction = true;
+            }
+            if (s.z > SEGMENT_LENGTH * 3.5) {
+              scene.remove(s.group);
+              segments.splice(i, 1);
+            }
+          }
+
+          if (nearJunction !== junctionActive) {
+            junctionActive = nearJunction;
+            $('turn-prompt').classList.toggle('opacity-0', !junctionActive);
+          }
+
+          while (segments.length < 22) {
+            const minZ = segments.reduce((m, s) => Math.min(m, s.z), 0);
+            const nextZ = minZ - SEGMENT_LENGTH;
+            const isJunction = Math.random() < 0.08;
+            const seg = createSegment(nextZ, isJunction);
+            segments.push(seg);
+            spawnCoinsForSegment(nextZ, isJunction);
+            spawnObstacleForSegment(nextZ, isJunction);
+          }
+
+          // Coins & Magnet attraction
+          const magnetRadius = 3.2 + saveData.magnetLevel * 1.4;
+          for (let i = coins.length - 1; i >= 0; i--) {
+            const c = coins[i];
+            if (c.collected) {
+              scene.remove(c.mesh);
+              coins.splice(i, 1);
+              continue;
+            }
+            c.mesh.position.z += dz;
+            const dx = runnerGroup.position.x - c.mesh.position.x;
+            const dy = (runnerGroup.position.y + 1.1) - c.mesh.position.y;
+            const dCoins = Math.hypot(dx, dy, c.mesh.position.z);
+            if (dCoins < magnetRadius) {
+              c.mesh.position.x += dx * Math.min(1, dt * 11);
+              c.mesh.position.y += dy * Math.min(1, dt * 11);
+              c.mesh.position.z += (-c.mesh.position.z) * Math.min(1, dt * 11);
+            }
+            if (Math.abs(c.mesh.position.z) < 1.0 && Math.abs(dx) < 1.15 && Math.abs(dy) < 1.45) {
+              c.collected = true;
+              runCoins += 1;
+              AudioEngine.coin();
+              scene.remove(c.mesh);
+              coins.splice(i, 1);
+              continue;
+            }
+            if (c.mesh.position.z > 12) {
+              scene.remove(c.mesh);
+              coins.splice(i, 1);
+            }
+          }
+
+          // Obstacles & Collisions
+          for (let i = obstacles.length - 1; i >= 0; i--) {
+            const o = obstacles[i];
+            o.z += dz;
+            o.group.position.z = o.z;
+            if (Math.abs(o.z) < 0.78 && Math.abs(runnerGroup.position.x - o.group.position.x) < 1.05) {
+              if (o.type === 'jump' && yPos < 1.05) {
+                gameOver();
+                break;
+              }
+              if (o.type === 'slide' && !isSliding && yPos < 1.3) {
+                gameOver();
+                break;
+              }
+            }
+            if (o.z > 12) {
+              scene.remove(o.group);
+              obstacles.splice(i, 1);
+            }
+          }
+
+          // Monkey chase bobbing
+          monkeyGroup.position.x += (runnerGroup.position.x - monkeyGroup.position.x) * dt * 5;
+          monkeyGroup.position.y = Math.abs(Math.sin(animPhase * 1.1)) * 0.45;
+          monkeyGroup.position.z = 4.6 + Math.sin(now * 0.004) * 0.6;
+
+          // Update HUD
+          $('hud-score').textContent = Math.floor(distanceScore) + runCoins * 10;
+          $('hud-coins').textContent = runCoins;
+        } else {
+          // Idle camera orbit in menu
+          targetYaw = Math.sin(now * 0.0005) * 0.22;
+        }
+
+        cameraYaw += (targetYaw - cameraYaw) * Math.min(1, dt * 6);
+        const camDist = 8.4;
+        camera.position.x = runnerGroup.position.x * 0.65 + Math.sin(cameraYaw) * camDist;
+        camera.position.y = 4.9 + yPos * 0.25;
+        camera.position.z = Math.cos(cameraYaw) * camDist;
+        camera.lookAt(runnerGroup.position.x * 0.5, 1.5, -9);
+
+        rimLight.position.set(runnerGroup.position.x, 3.2, -2);
+        dirLight.target.position.set(runnerGroup.position.x, 0, -10);
+
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        initPWA();
+        renderShopUI();
+        resetWorld();
+        $('audio-label').textContent = saveData.audioEnabled ? 'Bật' : 'Tắt';
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
